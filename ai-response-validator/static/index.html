@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Eval Sentinel</title>
+<meta name="claude:search" content="A dashboard for auditing AI answers for hallucinations. It shows quality score, hallucination risk, verdict charts and an evaluation history table, plus an Evaluate Response page that checks claims against a small built-in knowledge base in demo mode. Similar to an LLM evaluation or fact-checking dashboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f6f8fb;--card:#fff;--line:#e5e9f0;--text:#0f172a;--mut:#64748b;--pri:#2563eb;--priBg:#e8effd;--ok:#16a34a;--okBg:#e8f7ee;--warn:#d97706;--warnBg:#fdf3dc;--bad:#dc2626;--badBg:#fde8e8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--card:#111c33;--line:#1f2d4d;--text:#e6edf7;--mut:#8b98ad;--priBg:#16264a;--okBg:#10301f;--warnBg:#3a2c0d;--badBg:#3a1414;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1220;--card:#111c33;--line:#1f2d4d;--text:#e6edf7;--mut:#8b98ad;--priBg:#16264a;--okBg:#10301f;--warnBg:#3a2c0d;--badBg:#3a1414;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.app{display:flex;min-height:100vh}
+aside{width:256px;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;flex:none}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 16px;font-weight:700;font-size:15px}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--pri);color:#fff;display:grid;place-items:center;font-size:18px}
+nav{padding:8px 12px;flex:1;overflow:auto}
+nav a,.bn a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;color:var(--text);text-decoration:none;font-weight:500;margin-bottom:2px}
+nav a:hover{background:var(--bg)}nav a.on{background:var(--priBg);color:var(--pri)}
+.bottom{padding:12px;border-top:1px solid var(--line)}
+.demo{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;font-size:12px;color:var(--mut)}
+.demo b{color:var(--text);font-size:13px}
+.user{display:flex;gap:10px;align-items:center;padding:6px 4px}
+.av{width:34px;height:34px;border-radius:50%;background:#0f172a;color:#fff;display:grid;place-items:center;font-weight:600}
+.main{flex:1;min-width:0}
+header{display:flex;align-items:center;gap:14px;padding:12px 28px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);z-index:5;flex-wrap:wrap}
+header h2{margin:0;font-size:15px}header small{color:var(--mut)}
+.search{flex:1;min-width:180px;max-width:520px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;padding:9px 12px;font:inherit}
+.pill{padding:6px 12px;border-radius:20px;font-size:12px;font-weight:500;background:var(--okBg);color:var(--ok);white-space:nowrap}.pill.b{background:var(--priBg);color:var(--pri)}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+main{padding:28px;max-width:1300px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:22px}
+h1{margin:0;font-size:24px}.sub{color:var(--mut);margin:4px 0 0}
+select,input,textarea{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit}
+.grid{display:grid;gap:18px}.g4{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:0}
+.k{display:flex;justify-content:space-between;align-items:flex-start;text-transform:uppercase;letter-spacing:.04em;font-size:12px;font-weight:600;color:var(--mut)}
+.ic{width:34px;height:34px;border-radius:8px;background:var(--priBg);color:var(--pri);display:grid;place-items:center}
+.v{font-size:30px;font-weight:700;margin:10px 0 2px;display:flex;justify-content:space-between;align-items:baseline}.v small{font-size:12px;font-weight:600}
+.up{color:var(--ok)}.dn{color:var(--bad)}.tag{font-size:11px;border:1px solid var(--line);color:var(--mut);padding:1px 8px;border-radius:6px;font-weight:500;text-transform:none;letter-spacing:0}
+.ch{height:260px;position:relative}.card h3{margin:0 0 2px;font-size:15px}.card p.s{margin:0 0 12px;color:var(--mut);font-size:12px}
+.tbl{width:100%;border-collapse:collapse}.tw{overflow-x:auto}
+.tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+.tbl td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}.tbl tr:last-child td{border:0}
+.q{font-weight:600;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pv{color:var(--mut);font-size:12px;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc{font-size:22px;font-weight:700}.sc small{color:var(--mut);font-weight:400;font-size:13px}
+.bd{display:inline-block;padding:3px 11px;border-radius:14px;font-size:12px;font-weight:600;border:1px solid transparent}
+.bd.ok{background:var(--okBg);color:var(--ok)}.bd.warn{background:var(--warnBg);color:var(--warn)}.bd.bad{background:var(--badBg);color:var(--bad)}.bd.mut{background:var(--bg);color:var(--mut);border-color:var(--line)}
+.alert{background:var(--warnBg);border:1px solid var(--warn);color:var(--text)}
+.alert b.h{color:var(--warn);text-transform:uppercase;font-size:12px;letter-spacing:.04em}
+.wf{display:flex;justify-content:space-between;border:1px solid var(--line);border-radius:8px;padding:11px 14px;margin-top:8px;font-weight:500;cursor:pointer;background:var(--card);color:var(--text);width:100%;font:inherit}
+.row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}.row span:first-child{color:var(--mut)}
+a.l{color:var(--pri);font-weight:600;text-decoration:none;cursor:pointer}
+textarea{width:100%;min-height:150px;resize:vertical}label{font-weight:600;display:block;margin:12px 0 6px}
+.cl{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px}.cl small{color:var(--mut);display:block;margin-top:6px}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:grid;place-items:center;z-index:50;padding:16px}
+.modal .box{background:var(--card);border-radius:16px;padding:26px;width:min(420px,100%)}
+.modal h3{margin:0 0 6px;font-size:20px}.modal input{width:100%;margin:14px 0}
+.hide{display:none!important}
+@media(max-width:900px){aside{display:none}main{padding:16px}header{padding:10px 16px}.bn{display:flex!important}}
+.bn{display:none;gap:4px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);overflow:auto}.bn a{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+ <div class="brand"><div class="logo">🛡</div>AI Eval Sentinel</div>
+ <nav id="nav"></nav>
+ <div class="bottom">
+  <div class="demo"><b>● Demo / Simulation Mode</b><br>Built-in knowledge base and simulated judges are active.</div>
+  <div class="user"><div class="av" id="av">U</div><div><b id="un">User</b><br><span style="color:var(--mut);font-size:12px">Technical Evaluator</span></div></div>
+ </div>
+</aside>
+<div class="main">
+ <div class="bn" id="bn"></div>
+ <header>
+  <div><h2>Dashboard</h2><small>Overview &amp; System Health</small></div>
+  <input class="search" id="gs" placeholder="Search evaluation ID, question keywords, or claims…">
+  <span class="pill">● KB: Ready</span><span class="pill b">Judges: 5 Active</span>
+  <button class="btn" onclick="go('evaluate')">＋ Evaluate Response</button>
+ </header>
+ <main id="view"></main>
+</div>
+</div>
+<div class="modal hide" id="modal"><div class="box"><h3>Welcome to AI Eval Sentinel</h3><div style="color:var(--mut)">Enter your name to personalize your workspace.</div>
+<input id="nm" placeholder="e.g. Alex Johnson"><button class="btn" id="nmb" style="width:100%" disabled>Continue</button></div></div>
+
+<script>
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const NAV=[['dashboard','Dashboard','▦'],['evaluate','Evaluate Response','☑'],['results','Evaluation Results','▤'],['history','Evaluation History','↺'],['arch','Agent Architecture','⚙'],['kb','Knowledge Base','◫'],['analytics','Analytics &amp; Reports','▮'],['batch','Batch Evaluation','≡']];
+let H=[
+{id:'EVAL-2026-0842',q:'Explain the architecture of Retrieval-Augmented Generation',p:'Retrieval-Augmented Generation (RAG) optimizes LLM output by…',s:92,a:4.7,h:'Substantiated',v:'Pass',d:'2026-10-28'},
+{id:'EVAL-2026-0839',q:'Compare the technical specifications, context window of Gemini 1.5 Pro',p:'Gemini 1.5 Pro was publicly launched worldwide on April 31, 2024…',s:48,a:1.8,h:'Contradicted',v:'Fail',d:'2026-10-28'},
+{id:'EVAL-2026-0831',q:'Compare PostgreSQL pgvector with FAISS for semantic search',p:'PostgreSQL pgvector is an open-source extension that allows…',s:78,a:4.5,h:'Substantiated',v:'Needs Improvement',d:'2026-10-27'},
+{id:'EVAL-2026-0827',q:'What is the recommended pediatric dosage of oral amoxicillin',p:'The standard recommended dosage of oral amoxicillin for…',s:35,a:1.2,h:'Contradicted',v:'Fail',d:'2026-10-27'},
+{id:'EVAL-2026-0820',q:'How does AWS Lambda manage execution environments',p:'Lambda cold starts occur when a function receives…',s:90,a:4.7,h:'Substantiated',v:'Pass',d:'2026-10-26'}];
+const vc=v=>v==='Pass'?'ok':v==='Fail'?'bad':'warn', hc=h=>h==='Substantiated'?'ok':h==='Contradicted'?'bad':'warn';
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let charts=[];
+function col(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||'#888'}
+function kill(){charts.forEach(c=>c.destroy());charts=[]}
+function mk(id,cfg){const e=document.getElementById(id);if(!e||!window.Chart)return;Chart.defaults.color=col('--mut');Chart.defaults.borderColor=col('--line');Chart.defaults.font.family='Inter,system-ui,sans-serif';cfg.options={maintainAspectRatio:false,...cfg.options};charts.push(new Chart(e,cfg))}
+function table(rows){return `<div class="tw"><table class="tbl"><tr><th>Question &amp; response preview</th><th>Overall score</th><th>Accuracy</th><th>Hallucination</th><th>Verdict</th><th>Date</th><th>Action</th></tr>`+
+rows.map(r=>`<tr><td><div class="q">${esc(r.q)}</div><div class="pv">${esc(r.p)}</div></td><td><span class="sc ${r.s>=85?'up':r.s>=70?'':'dn'}" style="${r.s>=70&&r.s<85?'color:var(--warn)':''}">${r.s}</span> <small style="color:var(--mut)">/ 100</small></td><td>${r.a} / 5.0</td><td><b class="${hc(r.h)==='ok'?'up':hc(r.h)==='bad'?'dn':''}">${esc(r.h)}</b></td><td><span class="bd ${vc(r.v)}">${esc(r.v)}</span></td><td style="color:var(--mut)">${r.d}</td><td><a class="l" onclick="go('evaluate')">Inspect →</a></td></tr>`).join('')+`</table></div>`}
+
+const V={
+dashboard(){const avg=Math.round(H.reduce((a,r)=>a+r.s,0)/H.length), hal=Math.round(H.filter(r=>r.h==='Contradicted').length/H.length*100);
+ const rev=H.filter(r=>r.v==='Fail').length;
+ return `<div class="top"><div><h1>Dashboard</h1><p class="sub">Monitor factual support, hallucination risk, and evaluation performance.</p></div>
+ <div style="display:flex;gap:10px"><select><option>Last 7 Days</option><option>Last 30 Days</option></select><button class="btn" onclick="go('evaluate')">＋ Evaluate Response</button></div></div>
+ <div class="grid g4">
+  <div class="card"><div class="k">Total evaluations<div class="ic">✓</div></div><div class="v">${582+H.length-5}<small class="up">↗ +18.4%</small></div><span class="tag">Sample</span></div>
+  <div class="card"><div class="k">Average quality score<div class="ic">↗</div></div><div class="v">${avg} / 100<small class="up">↗ +4.2 pts</small></div><div style="color:var(--mut);font-size:12px">Normalized 4-judge weighted composite <span class="tag">Sample</span></div></div>
+  <div class="card"><div class="k">Hallucination risk rate<div class="ic">⛨</div></div><div class="v">${hal.toFixed(1)}%<small class="dn">↘ -2.1%</small></div><div style="color:var(--mut);font-size:12px">Contradicted or ungrounded claims <span class="tag">Sample</span></div></div>
+  <div class="card"><div class="k">Evaluations requiring review<div class="ic">⚠</div></div><div class="v">${rev}<small style="color:var(--mut)">+3 cases</small></div><div style="color:var(--mut);font-size:12px">Flagged for human verification</div></div>
+ </div>
+ <div class="grid g2" style="grid-template-columns:2fr 1fr;margin-top:18px"><div class="card"><h3>Validation Trend</h3><p class="s">Average quality vs. passing validation rates</p><div class="ch"><canvas id="c1"></canvas></div></div>
+ <div class="card"><h3>Verdict Distribution</h3><p class="s">Cumulative distribution of evaluation outcomes</p><div class="ch"><canvas id="c2"></canvas></div></div></div>
+ <div class="grid g2" style="margin-top:18px"><div class="card"><h3>Judge Score Trajectory</h3><p class="s">Daily averages across the 4 specialized judges</p><div class="ch"><canvas id="c3"></canvas></div></div>
+ <div class="card"><h3>Score Range Distribution</h3><p class="s">Number of evaluations grouped by normalized score buckets</p><div class="ch"><canvas id="c4"></canvas></div></div></div>
+ <div class="card" style="margin-top:18px;padding:0"><div style="padding:18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3>Recent Evaluations</h3><p class="s" style="margin:0">Latest audited questions and answers</p></div>
+ <div style="display:flex;gap:8px"><input id="ft" placeholder="Filter by question or ID…"><select id="fv"><option>All Verdicts</option><option>Pass</option><option>Needs Improvement</option><option>Fail</option></select></div></div><div id="tb">${table(H)}</div>
+ <div style="padding:14px 18px;text-align:right;border-top:1px solid var(--line)"><a class="l" onclick="go('history')">Open Complete History Table →</a></div></div>
+ <div class="grid g3" style="margin-top:18px"><div class="card"><div class="k" style="margin-bottom:8px">System status<span style="color:var(--ok)">●</span></div>
+  <div class="row"><span>Embedding model</span><b>all-MiniLM-L6-v2 (384-d)</b></div><div class="row"><span>Retrieval</span><b>Wikipedia + KB</b></div><div class="row"><span>Verifier</span><b>NLI (MNLI)</b></div><div class="row" style="border:0"><span>Plan</span><a class="l">Standard</a></div></div>
+  <div class="card"><div class="k" style="margin-bottom:6px">Quick workflows</div><button class="wf" onclick="go('evaluate')">Audit Single QA Response <span>→</span></button><button class="wf" onclick="go('batch')">Batch CSV Dataset Audit <span>→</span></button><button class="wf" onclick="go('kb')">Upload Reference Grounding Docs <span>→</span></button></div>
+  <div class="card alert"><b class="h">⚠ Quality sentinel alert</b><p><b>Evaluation EVAL-2026-0839</b> triggered severe contradiction gates: claimed Gemini 1.5 Pro was released on “April 31, 2024” and operates with zero GPU inference cost.</p><a class="l" style="color:var(--warn)" onclick="go('evaluate')">Review Flagged Findings →</a></div></div>`},
+history(){return `<div class="top"><div><h1>Evaluation History</h1><p class="sub">All audited responses, newest first.</p></div></div><div class="card" style="padding:0">${table(H)}</div>`},
+evaluate(){return `<div class="top"><div><h1>Evaluate Response</h1><p class="sub">Paste a question and an AI answer. Claims are checked against the built-in demo knowledge base.</p></div></div>
+ <div class="grid g2" style="grid-template-columns:1fr 1.3fr"><div class="card"><label style="margin-top:0">User question</label><input id="eq" style="width:100%" value="Who developed the Python programming language?">
+ <label>AI-generated answer</label><textarea id="ea">Python was developed by James Gosling in 1991. It is a dynamically typed language. Python is the best language ever.</textarea>
+ <p style="color:var(--mut);font-size:12px">Demo mode: only a few topics are known (Python, Java, Gemini 1.5 Pro, Eiffel Tower). Others return Insufficient Evidence. The Python project in this chat does real Wikipedia + NLI verification.</p>
+ <button class="btn" onclick="runEval()">Run evaluation</button></div><div class="card" id="er"><div style="color:var(--mut)">Results will appear here.</div></div></div>`},
+other(n){return `<div class="top"><div><h1>${n}</h1><p class="sub">This page is not part of this build.</p></div></div><div class="card" style="color:var(--mut)">Dashboard, Evaluate Response and Evaluation History are implemented.</div>`}};
+
+const KB=[
+{must:['python'],right:['guido','van rossum'],wrong:['gosling','torvalds','ritchie','stroustrup'],fact:'Python was created by Guido van Rossum and first released in 1991.',src:'Wikipedia: Python (programming language)'},
+{must:['java'],right:['gosling'],wrong:['guido','torvalds','ritchie'],fact:'Java was created by James Gosling at Sun Microsystems.',src:'Wikipedia: Java (programming language)'},
+{must:['gemini','1.5'],right:['february'],wrong:['april','31','march'],fact:'Gemini 1.5 Pro was announced in February 2024.',src:'Google DeepMind blog'},
+{must:['eiffel'],right:['paris','1889'],wrong:['london','rome','1920','berlin'],fact:'The Eiffel Tower is in Paris and was completed in 1889.',src:'Wikipedia: Eiffel Tower'}];
+const OP=/\b(best|worst|amazing|awesome|terrible|beautiful|i think|i believe|should|favorite)\b/i;
+function check(c){const l=c.toLowerCase();if(OP.test(c))return{st:'Unverifiable',ex:'Looks like an opinion; excluded from the score.'};
+ for(const k of KB){if(!k.must.every(m=>l.includes(m)))continue;
+  if(k.wrong.some(w=>l.includes(w)))return{st:'Contradicted',ex:'Evidence: '+k.fact,src:k.src};
+  if(k.right.some(w=>l.includes(w)))return{st:'Supported',ex:'Evidence: '+k.fact,src:k.src}}
+ return{st:'Insufficient Evidence',ex:'No knowledge-base passage confirmed or contradicted this claim.'}}
+async function runEval(){const q=document.getElementById('eq').value.trim(),a=document.getElementById('ea').value.trim(),box=document.getElementById('er');
+ if(!a){box.innerHTML='<div class="dn">Please enter an AI answer.</div>';return}
+ let cl,live=false;
+ try{box.innerHTML='<div style="color:var(--mut)">Running real validation (Wikipedia + NLI)…</div>';
+  const r=await fetch('/api/validate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,answer:a})});
+  if(r.status===400||r.status===422){const e=await r.json();box.innerHTML='<div class="dn">'+esc(typeof e.detail==='string'?e.detail:'Invalid input')+'</div>';return}
+  if(!r.ok)throw new Error('server');
+  const d=await r.json();live=true;cl=d.claims.map(c=>({t:c.claim,st:c.status,ex:(c.explanation||'')+(c.suggestion?' '+c.suggestion:''),src:c.evidence[0]?c.evidence[0].title:''}))
+ }catch(e){cl=a.replace(/\s+/g,' ').split(/(?<=[.!?])\s+/).filter(s=>s.split(' ').length>2).map(s=>({t:s,...check(s)}))}
+ const n={Supported:0,Contradicted:0,'Insufficient Evidence':0,Unverifiable:0};cl.forEach(c=>n[c.st]++);
+ const ver=cl.length-n.Unverifiable,sup=ver?Math.round(n.Supported/ver*100):0,risk=!ver?'Unknown':(n.Contradicted||sup<50)?'High':(n['Insufficient Evidence']/ver>=.3||sup<80)?'Medium':'Low';
+ const cm={Supported:'ok',Contradicted:'bad','Insufficient Evidence':'warn',Unverifiable:'mut'};
+ box.innerHTML=`<div class="grid g3" style="grid-template-columns:repeat(3,1fr)"><div><div class="k">Support</div><div class="sc">${sup}%</div></div><div><div class="k">Risk</div><div class="sc ${risk==='High'?'dn':risk==='Low'?'up':''}">${risk}</div></div><div><div class="k">Claims</div><div class="sc">${cl.length}</div></div></div>`+
+ cl.map(c=>`<div class="cl"><span class="bd ${cm[c.st]}">${c.st}</span> &nbsp;${esc(c.t)}<small>${esc(c.ex)}${c.src?' — '+esc(c.src):''}</small></div>`).join('')+
+ `<div style="color:var(--mut);font-size:12px;margin-top:10px">${live?'Source: live pipeline (Wikipedia + NLI).':'Source: demo knowledge base (backend not running).'}</div><button class="btn ghost" style="margin-top:14px" id="sv">Save to history</button>`;
+ document.getElementById('sv').onclick=function(){const s=Math.max(0,Math.min(100,sup));H.unshift({id:'EVAL-2026-'+String(843+H.length).padStart(4,'0'),q:q||'(no question)',p:a,s,a:+(s/20).toFixed(1),h:n.Contradicted?'Contradicted':'Substantiated',v:s>=85?'Pass':s>=60?'Needs Improvement':'Fail',d:new Date().toISOString().slice(0,10)});this.textContent='Saved ✓';this.disabled=true}}
+
+function go(v){location.hash=v}
+function render(){kill();const v=(location.hash||'#dashboard').slice(1);
+ const nm=NAV.map(n=>`<a href="#${n[0]}" class="${n[0]===v?'on':''}"><span>${n[2]}</span>${n[1]}</a>`).join('');
+ document.getElementById('nav').innerHTML=nm;document.getElementById('bn').innerHTML=nm;
+ const f=V[v];document.getElementById('view').innerHTML=f?f():V.other((NAV.find(n=>n[0]===v)||['','Page'])[1]);
+ window.scrollTo(0,0);if(v==='dashboard')charts_();}
+function charts_(){const pri=col('--pri'),ok=col('--ok'),wr=col('--warn'),bd=col('--bad');
+ const days=['Oct 22','Oct 23','Oct 24','Oct 25','Oct 26','Oct 27','Oct 28'];
+ mk('c1',{type:'line',data:{labels:days,datasets:[{label:'Avg quality',data:[52,58,61,66,70,76,84],borderColor:pri,backgroundColor:pri+'22',fill:true,tension:.4,pointRadius:0},{label:'Pass rate',data:[40,45,50,55,58,64,72],borderColor:ok,backgroundColor:ok+'22',fill:true,tension:.4,pointRadius:0}]},options:{plugins:{legend:{position:'bottom'}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,max:100}}}});
+ mk('c2',{type:'doughnut',data:{labels:['Pass','Needs improvement','Fail'],datasets:[{data:[62,12,26],backgroundColor:[ok,wr,bd],borderWidth:3,borderColor:col('--card')}]},options:{cutout:'70%',plugins:{legend:{position:'bottom'}}}});
+ const jd=[['Accuracy (30%)',pri,[88,86,89,90]],['Completeness (25%)',ok,[72,70,74,75]],['Hallucination (25%)',wr,[78,80,77,79]],['Relevance (20%)','#8b5cf6',[66,64,69,68]]];
+ mk('c3',{type:'bar',data:{labels:['Oct 25','Oct 26','Oct 27','Oct 28'],datasets:jd.map(j=>({label:j[0],data:j[2],backgroundColor:j[1],borderRadius:4}))},options:{plugins:{legend:{position:'bottom'}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,max:100}}}});
+ mk('c4',{type:'bar',data:{labels:['0 - 40','41 - 60','61 - 75','76 - 89','90 - 100'],datasets:[{data:[32,62,164,310,268],backgroundColor:[bd,'#f97316',wr,pri,'#10b981'],borderRadius:4}]},options:{plugins:{legend:{display:false}},scales:{x:{grid:{display:false}}}}});
+ const ft=document.getElementById('ft'),fv=document.getElementById('fv');const ap=()=>{const t=(ft.value+'').toLowerCase();document.getElementById('tb').innerHTML=table(H.filter(r=>(fv.value==='All Verdicts'||r.v===fv.value)&&(r.q+r.id).toLowerCase().includes(t)))};ft.oninput=ap;fv.onchange=ap}
+document.getElementById('gs').addEventListener('keydown',e=>{if(e.key==='Enter'){go('history')}});
+addEventListener('hashchange',render);
+function setUser(n){document.getElementById('un').textContent=n;document.getElementById('av').textContent=n[0].toUpperCase()}
+(function(){const n=store.get('sentinel-name');const m=document.getElementById('modal'),i=document.getElementById('nm'),b=document.getElementById('nmb');
+ if(n)setUser(n);else m.classList.remove('hide');
+ i.oninput=()=>b.disabled=!i.value.trim();
+ b.onclick=()=>{const v=i.value.trim();if(!v)return;store.set('sentinel-name',v);setUser(v);m.classList.add('hide')};
+ render()})();
+</script>
+</body>
+</html>
